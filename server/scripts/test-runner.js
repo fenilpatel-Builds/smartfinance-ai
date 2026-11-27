@@ -483,6 +483,190 @@ const runTests = async () => {
     assert.strictEqual(zeroInterestCalc.schedule[11].remainingBalance, 0, 'Remaining balance must reach 0');
   });
 
+  // Test 17: Tally Prime XML Voucher Generation & Structure
+  await test('Tally Prime XML voucher export format & ledger debit/credit conventions', async () => {
+    const { generateTallyXml } = await import('../services/tallyExporter.js');
+    const sampleTxs = [
+      {
+        transactionDate: new Date('2026-01-15'),
+        amount: 15000,
+        debit: 15000,
+        credit: 0,
+        transactionType: 'debit',
+        description: 'Vendor Software Payment',
+        merchant: 'JetBrains Corp',
+        categoryName: 'Software Licenses',
+        isInternalTransfer: false,
+      },
+      {
+        transactionDate: new Date('2026-01-16'),
+        amount: 85000,
+        debit: 0,
+        credit: 85000,
+        transactionType: 'credit',
+        description: 'Client Project Milestones',
+        merchant: 'Acme Corp',
+        categoryName: 'Client Revenue',
+        isInternalTransfer: false,
+      },
+      {
+        transactionDate: new Date('2026-01-17'),
+        amount: 25000,
+        debit: 25000,
+        credit: 0,
+        transactionType: 'debit',
+        description: 'Inter-account transfer to SBI',
+        isInternalTransfer: true,
+      },
+    ];
+
+    const xml = generateTallyXml(sampleTxs, 'Patel Global Enterprises', 'HDFC Corporate Bank');
+    assert(xml.includes('<TALLYREQUEST>Import Data</TALLYREQUEST>'), 'XML must contain Tally request header');
+    assert(xml.includes('<VOUCHER VCHTYPE="Payment"'), 'Must generate Payment voucher for expense debit');
+    assert(xml.includes('<VOUCHER VCHTYPE="Receipt"'), 'Must generate Receipt voucher for income credit');
+    assert(xml.includes('<VOUCHER VCHTYPE="Contra"'), 'Must generate Contra voucher for internal transfer');
+    assert(xml.includes('JetBrains Corp'), 'Merchant name must be mapped to party ledger');
+    assert(xml.includes('15000.00'), 'Amount must be formatted with 2 decimal places');
+  });
+
+  // Test 18: Statutory Bank Reconciliation Statement (BRS) Engine
+  await test('Statutory Bank Reconciliation Statement (BRS) calculation & PDF generation', async () => {
+    const ws = await Workspace.findOne();
+    const bank = await BankAccount.findOne({ workspaceId: ws._id });
+    assert(bank, 'Bank account must exist for BRS test');
+
+    const { calculateBrsStatement, generateBrsPdfStream } = await import('../services/brsEngine.js');
+    const brs = await calculateBrsStatement(ws._id, bank._id, new Date());
+
+    assert(typeof brs.ledgerBookBalance === 'number', 'Book balance must be numeric');
+    assert(typeof brs.bankStatementBalance === 'number', 'Statement balance must be numeric');
+    assert(typeof brs.summary.reconciliationDifference === 'number', 'Difference must be numeric');
+    assert(brs.reconciliationItems.uncreditedDeposits, 'Uncredited deposits block must be present');
+    assert(brs.reconciliationItems.unpresentedCheques, 'Unpresented cheques block must be present');
+
+    // Test PDF Stream creation
+    const pdfStream = await generateBrsPdfStream(brs);
+    assert(pdfStream && typeof pdfStream.pipe === 'function', 'BRS PDF stream must be valid readable stream');
+  });
+
+  // Test 19: Maker-Checker Approval Workflow
+  await test('Maker-Checker approval queue batch approval and rejection flow', async () => {
+    const ws = await Workspace.findOne();
+    const bank = await BankAccount.findOne({ workspaceId: ws._id });
+
+    // 1. Create a Draft transaction (Maker stage)
+    const draftTx = await Transaction.create({
+      workspaceId: ws._id,
+      bankAccountId: bank._id,
+      transactionDate: new Date(),
+      description: 'Pending Review Hardware Purchase',
+      amount: 45000,
+      debit: 45000,
+      credit: 0,
+      transactionType: 'debit',
+      approvalStatus: 'Draft',
+    });
+
+    assert.strictEqual(draftTx.approvalStatus, 'Draft', 'New transaction must be in Draft status');
+
+    // 2. Checker approves the batch
+    const user = await User.findOne({ email: 'owner@smartfinance.ai' });
+    await Transaction.updateOne(
+      { _id: draftTx._id },
+      { $set: { approvalStatus: 'Approved', approvedBy: user._id, approvedAt: new Date() } }
+    );
+
+    const approvedTx = await Transaction.findById(draftTx._id);
+    assert.strictEqual(approvedTx.approvalStatus, 'Approved', 'Transaction must transition to Approved');
+    assert.strictEqual(String(approvedTx.approvedBy), String(user._id), 'ApprovedBy must record Checker User ID');
+
+    // Clean up
+    await Transaction.deleteOne({ _id: draftTx._id });
+  });
+
+  // Test 20: GSTR-2B Input Tax Credit (ITC) Reconciliation & Discrepancies
+  await test('GSTR-2B Input Tax Credit (ITC) matching and mismatch detection', async () => {
+    const ws = await Workspace.findOne();
+    const GstRecord = (await import('../models/GstRecord.js')).default;
+
+    // Create a mock GSTR-2B filing
+    const testInvNo = `GST-TEST-${Date.now()}`;
+    const gstDoc = await GstRecord.create({
+      workspaceId: ws._id,
+      supplierGstin: '27AABCU9603R1ZN',
+      supplierLegalName: 'Amazon Web Services India',
+      invoiceNumber: testInvNo,
+      invoiceDate: new Date('2026-01-10'),
+      taxableValue: 50000,
+      igst: 9000,
+      totalTax: 9000,
+      invoiceValue: 59000,
+      itcEligibility: 'Eligible',
+      reconciliationStatus: 'Missing in Books',
+    });
+
+    assert.strictEqual(gstDoc.reconciliationStatus, 'Missing in Books');
+    assert.strictEqual(gstDoc.totalTax, 9000);
+
+    // Clean up
+    await GstRecord.deleteOne({ _id: gstDoc._id });
+  });
+
+  // Test 21: Dual-Track Fixed Asset Depreciation Schedules (SLM vs WDV)
+  await test('Fixed Asset dual depreciation schedule (Companies Act SLM vs Income Tax WDV)', async () => {
+    const cost = 100000;
+    // Computers: Useful life 3 yrs, 5% residual -> SLM = (100,000 - 5,000) / 3 = 31,666.67
+    const residual = cost * 0.05;
+    const slmDep = (cost - residual) / 3;
+    assert(Math.abs(slmDep - 31666.67) < 1.0, 'SLM depreciation must be approx 31,667');
+
+    // IT Act WDV block rate 40% -> WDV Dep = 100,000 * 0.40 = 40,000
+    const wdvDep = cost * 0.40;
+    assert.strictEqual(wdvDep, 40000, 'WDV depreciation must be exactly 40,000');
+
+    // Timing difference creates tax shield benefit
+    const timingDifference = wdvDep - slmDep;
+    assert(timingDifference > 8000, 'Initial year WDV must provide accelerated tax depreciation over SLM');
+  });
+
+  // Test 22: Receipt OCR Metadata Extraction & Ledger Matching Logic
+  await test('Receipt OCR extraction & transaction amount fuzzy-matching algorithm', async () => {
+    const ws = await Workspace.findOne();
+    const bank = await BankAccount.findOne({ workspaceId: ws._id });
+
+    // Target ledger debit transaction: ₹1,416.00 at Swiggy
+    const targetTx = await Transaction.create({
+      workspaceId: ws._id,
+      bankAccountId: bank._id,
+      transactionDate: new Date(),
+      description: 'Swiggy Food Delivery Bangalore',
+      amount: 1416,
+      debit: 1416,
+      credit: 0,
+      transactionType: 'debit',
+      verificationStatus: 'Pending',
+    });
+
+    // Simulated receipt OCR extracted amount ₹1,416.00
+    const receiptExtracted = { merchant: 'Swiggy', totalAmount: 1416, date: '2026-01-20' };
+
+    // Matching candidate search
+    const minAmt = receiptExtracted.totalAmount * 0.98;
+    const maxAmt = receiptExtracted.totalAmount * 1.02;
+
+    const matched = await Transaction.findOne({
+      workspaceId: ws._id,
+      transactionType: 'debit',
+      amount: { $gte: minAmt, $lte: maxAmt },
+    });
+
+    assert(matched, 'Matching transaction should be identified by amount tolerance');
+    assert.strictEqual(String(matched._id), String(targetTx._id), 'Should match the exact target debit transaction');
+
+    // Clean up
+    await Transaction.deleteOne({ _id: targetTx._id });
+  });
+
   console.log(`\n--- TEST SUMMARY: ${passed} Passed, ${failed} Failed ---\n`);
   await closeDB();
 

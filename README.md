@@ -28,9 +28,21 @@
    - Bulk categorization and reusable rule builder.
    - One-click CSV and Excel exports.
 
-4. **AI Financial Assistant & Pattern Insights**
+4. **Tax & Statutory Compliance Intelligence (New)**
+   - **GSTR-2B vs Books Reconciliation**: Matches vendor Input Tax Credit (ITC) filings against purchase debits. Flags Ineligible ITC risk and Unclaimed ITC opportunities.
+   - **TDS & Form 26AS Deductions Tracker**: Automatically detects client tax withholding (Sections 194J, 194C, 194I) to maximize corporate tax credit claims.
+   - **Dual Depreciation Schedule Engine**: Computes asset depreciation under Companies Act 2013 (SLM) and Income Tax Act 1961 (WDV).
+
+5. **CA Firm Automation & Tally Integration (New)**
+   - **Tally Prime XML Export**: 1-click export of Payment, Receipt, and Contra vouchers in standard Tally XML format for instant ERP import.
+   - **Statutory BRS PDF Generator**: Generates formal, printable Bank Reconciliation Statements with audit certification and signature blocks.
+   - **Maker-Checker Approval Workflow**: Review draft statement imports before posting to permanent ledger.
+   - **Receipt Snapping & Auto-Matching**: Mobile camera receipt capture with OCR and automated bank debit matching.
+
+6. **Conversational Virtual CFO AI Copilot**
+   - Interactive conversational CFO chat answering real-time affordability, runway, invoice chase drafting, and cost optimization queries.
    - Integrated with Google Gemini & OpenAI with instant deterministic fallback when API keys are absent.
-   - Identifies spending patterns, top counterparties, and budget optimization recommendations.
+
 
 ---
 

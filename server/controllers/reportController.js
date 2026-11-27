@@ -3,6 +3,7 @@ import Transaction from '../models/Transaction.js';
 import Statement from '../models/Statement.js';
 import AIInsight from '../models/AIInsight.js';
 import { calculateCompleteBalanceSheet, recalculateBankAccountBalance } from '../services/financialEngine.js';
+import { calculateBrsStatement, generateBrsPdfStream } from '../services/brsEngine.js';
 
 export const getDashboardSummary = async (req, res, next) => {
   try {
@@ -306,4 +307,56 @@ export const getCashFlowReport = async (req, res, next) => {
     next(err);
   }
 };
+
+/**
+ * Statutory Bank Reconciliation Statement (BRS) Report
+ */
+export const getBrsReport = async (req, res, next) => {
+  try {
+    const { bankAccountId, asOfDate } = req.query;
+
+    let targetBankAccountId = bankAccountId;
+    if (!targetBankAccountId) {
+      const firstBank = await BankAccount.findOne({ workspaceId: req.workspace._id, isActive: true });
+      if (!firstBank) {
+        return res.status(404).json({ success: false, message: 'No active bank account found in this workspace' });
+      }
+      targetBankAccountId = firstBank._id;
+    }
+
+    const brs = await calculateBrsStatement(req.workspace._id, targetBankAccountId, asOfDate);
+    res.json({ success: true, brs });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadBrsPdf = async (req, res, next) => {
+  try {
+    const { bankAccountId, asOfDate } = req.query;
+
+    let targetBankAccountId = bankAccountId;
+    if (!targetBankAccountId) {
+      const firstBank = await BankAccount.findOne({ workspaceId: req.workspace._id, isActive: true });
+      if (!firstBank) {
+        return res.status(404).json({ success: false, message: 'No active bank account found' });
+      }
+      targetBankAccountId = firstBank._id;
+    }
+
+    const brs = await calculateBrsStatement(req.workspace._id, targetBankAccountId, asOfDate);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="BRS_${brs.bankAccount.bankName.replace(/\s+/g, '_')}_${Date.now()}.pdf"`
+    );
+
+    const pdfStream = await generateBrsPdfStream(brs);
+    pdfStream.pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
 

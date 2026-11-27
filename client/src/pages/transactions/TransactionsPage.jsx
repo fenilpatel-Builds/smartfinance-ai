@@ -160,6 +160,21 @@ export const TransactionsPage = () => {
     window.open(url, '_blank');
   };
 
+  const handleExportTally = async () => {
+    try {
+      const res = await api.get('/transactions/export-tally', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/xml' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Tally_Prime_Vouchers_${Date.now()}.xml`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      alert('Failed to export Tally Prime XML.');
+    }
+  };
+
   const openSplitModal = (tx) => {
     setSplitTx(tx);
     const half = Math.round((tx.amount / 2) * 100) / 100;
@@ -223,6 +238,12 @@ export const TransactionsPage = () => {
             className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" /> Excel
+          </button>
+          <button
+            onClick={handleExportTally}
+            className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
+          >
+            <Download className="h-3.5 w-3.5" /> Tally Prime XML
           </button>
           <button
             onClick={() => setShowAddModal(true)}

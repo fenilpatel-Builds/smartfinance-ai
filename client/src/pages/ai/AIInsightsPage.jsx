@@ -13,11 +13,11 @@ import {
 import api from '../../services/api';
 
 const QUICK_QUESTIONS = [
+  'Can we afford a ₹1,50,000 expenditure next month?',
+  'Draft a professional overdue invoice collection email',
+  'How can we optimize our top software and operating expenses?',
+  'What is our liquid cash buffer after loan EMIs and bills?',
   'Where am I spending the most money?',
-  'What were my highest expenses this month?',
-  'Compare my income and expenses.',
-  'What are my recurring payments and top merchants?',
-  'Explain my monthly financial performance.',
 ];
 
 export const AIInsightsPage = () => {

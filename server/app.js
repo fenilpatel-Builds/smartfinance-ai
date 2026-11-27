@@ -26,6 +26,7 @@ import documentVaultRoutes from './routes/documentVaultRoutes.js';
 import anomalyRoutes from './routes/anomalyRoutes.js';
 import financialIntelligenceRoutes from './routes/financialIntelligenceRoutes.js';
 import calendarRoutes from './routes/calendarRoutes.js';
+import complianceRoutes from './routes/complianceRoutes.js';
 
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { requestId } from './middleware/requestId.js';
@@ -94,6 +95,7 @@ app.use('/api/v1/documents', documentVaultRoutes);
 app.use('/api/v1/anomalies', anomalyRoutes);
 app.use('/api/v1/intelligence', financialIntelligenceRoutes);
 app.use('/api/v1/calendar', calendarRoutes);
+app.use('/api/v1/compliance', complianceRoutes);
 
 // Error handlers
 app.use(notFound);

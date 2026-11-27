@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   FolderLock,
   Calendar,
+  Calculator,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -44,6 +45,7 @@ const NAV_ITEMS = [
   { name: 'Categories & Rules', path: '/categories', icon: Tags },
   { name: 'Consolidation', path: '/consolidation', icon: ArrowRightLeft },
   { name: 'Reconciliation', path: '/reconciliation', icon: CheckCheck },
+  { name: 'Tax & GST Compliance', path: '/compliance', icon: Calculator, badge: 'CA' },
   { name: 'Budgets & Expenses', path: '/budgets', icon: PiggyBank },
   { name: 'Balance Sheet', path: '/balance-sheet', icon: Scale },
   { name: 'Reports & P&L', path: '/reports', icon: BarChart3 },

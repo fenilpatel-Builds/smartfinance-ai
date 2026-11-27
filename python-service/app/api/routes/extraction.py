@@ -6,6 +6,7 @@ from app.processors.pdf_processor import process_pdf_statement
 from app.processors.excel_processor import process_excel_statement
 from app.processors.csv_processor import process_csv_statement
 from app.processors.ocr_processor import process_scanned_pdf, process_image_statement
+from app.processors.receipt_processor import extract_receipt_data
 from app.validation.balance_validator import verify_balances
 from app.validation.transaction_validator import validate_all_transactions
 from app.schemas.statement_schema import StatementExtractionResponse, StatementSummary
@@ -61,4 +62,9 @@ def verify_balance_endpoint(req: VerifyBalanceRequest):
         stated_closing_balance=req.closingBalance
     )
     return summary
+
+@router.post("/extract-receipt")
+def extract_receipt_endpoint(req: ExtractRequest):
+    return extract_receipt_data(req.filePath)
+
 

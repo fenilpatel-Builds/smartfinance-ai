@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -66,6 +67,43 @@ export const ReconciliationPage = () => {
     }
   };
 
+  const handleDownloadBrsPdf = async () => {
+    if (!selectedAccountId) return;
+    try {
+      const res = await api.get(`/reports/brs/pdf?bankAccountId=${selectedAccountId}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `BRS_Statement_${Date.now()}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      alert('Failed to generate statutory BRS PDF report.');
+    }
+  };
+
+  const handleExportTallyXml = async () => {
+    if (!selectedAccountId) return;
+    try {
+      const res = await api.get(`/transactions/export-tally?bankAccountId=${selectedAccountId}`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/xml' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Tally_Prime_Vouchers_${Date.now()}.xml`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      alert('Failed to export Tally Prime XML.');
+    }
+  };
+
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -100,12 +138,26 @@ export const ReconciliationPage = () => {
             </select>
           </div>
 
-          <button
-            onClick={handleRunReconciliation}
-            className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 cursor-pointer"
-          >
-            <CheckCheck className="h-4 w-4" /> Run Balance Verification
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleExportTallyXml}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+            >
+              <Download className="h-4 w-4 text-brand-600" /> Export Tally Prime XML
+            </button>
+            <button
+              onClick={handleDownloadBrsPdf}
+              className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 px-4 py-2.5 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300 cursor-pointer"
+            >
+              <FileText className="h-4 w-4" /> Statutory BRS (PDF)
+            </button>
+            <button
+              onClick={handleRunReconciliation}
+              className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 cursor-pointer"
+            >
+              <CheckCheck className="h-4 w-4" /> Run Balance Verification
+            </button>
+          </div>
         </div>
       </div>
 

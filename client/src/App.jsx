@@ -31,6 +31,7 @@ const HealthScorePage = lazyNamed(() => import('./pages/health/HealthScorePage')
 const AnomaliesPage = lazyNamed(() => import('./pages/anomalies/AnomaliesPage'), 'AnomaliesPage');
 const DocumentVaultPage = lazyNamed(() => import('./pages/vault/DocumentVaultPage'), 'DocumentVaultPage');
 const CalendarPage = lazyNamed(() => import('./pages/calendar/CalendarPage'), 'CalendarPage');
+const CompliancePage = lazyNamed(() => import('./pages/compliance/CompliancePage'), 'CompliancePage');
 
 function PageLoadingFallback() {
   return (
@@ -65,6 +66,7 @@ function App() {
             <Route path="/subscriptions" element={<SubscriptionsPage />} />
             <Route path="/anomalies" element={<AnomaliesPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/compliance" element={<CompliancePage />} />
             <Route path="/vault" element={<DocumentVaultPage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/consolidation" element={<ConsolidationPage />} />

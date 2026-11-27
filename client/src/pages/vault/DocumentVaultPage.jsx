@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   X,
   FileCheck,
+  Receipt,
+  Camera,
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -93,6 +95,37 @@ export const DocumentVaultPage = () => {
     }
   };
 
+  const handleSnapReceiptFile = async (e) => {
+    const selectedFile = e.target.files?.[0];
+    if (!selectedFile) return;
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+
+    try {
+      setUploading(true);
+      const res = await api.post('/documents/snap-receipt', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      if (res.data.isAutoMatched) {
+        alert(
+          `Receipt processed & verified!\nAuto-matched to: ${res.data.matchedTransaction?.description} (₹${res.data.matchedTransaction?.amount})`
+        );
+      } else {
+        alert(
+          `Receipt saved to encrypted vault.\nExtracted Merchant: ${res.data.extractedReceipt?.merchant}, Amount: ₹${res.data.extractedReceipt?.totalAmount}`
+        );
+      }
+      fetchDocuments();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Receipt processing failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+
   const handleDelete = async (id) => {
     if (window.confirm('Delete this document from vault?')) {
       try {
@@ -132,12 +165,24 @@ export const DocumentVaultPage = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowUploadModal(true)}
-          className="flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 cursor-pointer"
-        >
-          <UploadCloud className="h-4 w-4" /> Upload Document
-        </button>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 px-3.5 py-2 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300 cursor-pointer">
+            <Camera className="h-4 w-4" /> Snap / Match Receipt
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              onChange={handleSnapReceiptFile}
+              disabled={uploading}
+            />
+          </label>
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 cursor-pointer"
+          >
+            <UploadCloud className="h-4 w-4" /> Upload Document
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

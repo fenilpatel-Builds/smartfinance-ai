@@ -9,6 +9,7 @@ import {
   uploadDocument,
   downloadDocument,
   deleteDocument,
+  snapAndMatchReceipt,
 } from '../controllers/documentVaultController.js';
 
 const vaultDir = path.resolve(process.cwd(), 'uploads', 'vault');
@@ -37,6 +38,7 @@ router.use(requireAuth, attachWorkspace);
 
 router.get('/', requireWorkspacePermission('viewer'), getDocuments);
 router.post('/upload', requireWorkspacePermission('editor'), upload.single('file'), uploadDocument);
+router.post('/snap-receipt', requireWorkspacePermission('editor'), upload.single('file'), snapAndMatchReceipt);
 router.get('/:id/download', requireWorkspacePermission('viewer'), downloadDocument);
 router.delete('/:id', requireWorkspacePermission('editor'), deleteDocument);
 

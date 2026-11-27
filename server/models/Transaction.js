@@ -99,6 +99,39 @@ const transactionSchema = new mongoose.Schema(
       enum: ['Verified', 'Pending', 'Flagged'],
       default: 'Verified',
     },
+    approvalStatus: {
+      type: String,
+      enum: ['Draft', 'Approved', 'Rejected'],
+      default: 'Approved',
+      index: true,
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    approvedAt: {
+      type: Date,
+    },
+    rejectionReason: {
+      type: String,
+    },
+    approvalStatus: {
+      type: String,
+      enum: ['Draft', 'Approved', 'Rejected'],
+      default: 'Approved',
+      index: true,
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    approvedAt: {
+      type: Date,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+    },
     isInternalTransfer: {
       type: Boolean,
       default: false,
