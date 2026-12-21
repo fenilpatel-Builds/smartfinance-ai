@@ -157,43 +157,44 @@ export const getDashboardSummary = async (req, res, next) => {
 export const getBankSummary = async (req, res, next) => {
   try {
     const workspaceId = req.workspace._id;
-    const accounts = await BankAccount.find({ workspaceId, isActive: true });
+    const accounts = await recalculateAllWorkspaceBalances(workspaceId);
 
-    const summaryList = await Promise.all(
-      accounts.map(async (acc) => {
-        const freshBal = await recalculateBankAccountBalance(acc._id, workspaceId);
-
-        const txStats = await Transaction.aggregate([
-          { $match: { bankAccountId: acc._id, workspaceId } },
+    const txStatsAgg = accounts.length > 0
+      ? await Transaction.aggregate([
+          { $match: { workspaceId, bankAccountId: { $in: accounts.map((a) => a._id) } } },
           {
             $group: {
-              _id: null,
+              _id: '$bankAccountId',
               totalCredits: { $sum: '$credit' },
               totalDebits: { $sum: '$debit' },
               count: { $sum: 1 },
             },
           },
-        ]);
+        ])
+      : [];
 
-        const totalCredits = txStats.length > 0 ? txStats[0].totalCredits : 0;
-        const totalDebits = txStats.length > 0 ? txStats[0].totalDebits : 0;
+    const statsMap = new Map(txStatsAgg.map((row) => [String(row._id), row]));
 
-        return {
-          id: acc._id,
-          bankName: acc.bankName,
-          accountNickname: acc.accountNickname || acc.bankName,
-          accountType: acc.accountType,
-          maskedAccountNumber: acc.maskedAccountNumber,
-          currency: acc.currency,
-          openingBalance: acc.openingBalance,
-          totalCredits: Math.round(totalCredits * 100) / 100,
-          totalDebits: Math.round(totalDebits * 100) / 100,
-          netMovement: Math.round((totalCredits - totalDebits) * 100) / 100,
-          closingBalance: freshBal,
-          transactionCount: txStats.length > 0 ? txStats[0].count : 0,
-        };
-      })
-    );
+    const summaryList = accounts.map((acc) => {
+      const txStats = statsMap.get(String(acc._id));
+      const totalCredits = txStats ? txStats.totalCredits : 0;
+      const totalDebits = txStats ? txStats.totalDebits : 0;
+
+      return {
+        id: acc._id,
+        bankName: acc.bankName,
+        accountNickname: acc.accountNickname || acc.bankName,
+        accountType: acc.accountType,
+        maskedAccountNumber: acc.maskedAccountNumber,
+        currency: acc.currency,
+        openingBalance: acc.openingBalance,
+        totalCredits: Math.round(totalCredits * 100) / 100,
+        totalDebits: Math.round(totalDebits * 100) / 100,
+        netMovement: Math.round((totalCredits - totalDebits) * 100) / 100,
+        closingBalance: acc.currentCalculatedBalance || 0,
+        transactionCount: txStats ? txStats.count : 0,
+      };
+    });
 
     const totalClosing = summaryList.reduce((s, a) => s + a.closingBalance, 0);
     const totalOpening = summaryList.reduce((s, a) => s + a.openingBalance, 0);

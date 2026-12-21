@@ -240,16 +240,28 @@ export const getFinancialHealthScore = async (req, res, next) => {
 
     const liquidCash = Math.max(0, bankAccounts.reduce((acc, b) => acc + (b.currentCalculatedBalance || 0), 0));
 
-    // Calculate total debits (expenses) and credits (income) over past 90 days
+    // Calculate total debits (expenses) and credits (income) over past 90 days, falling back to full ledger span if recent 90d is sparse
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const recentTxs = txs.filter((t) => new Date(t.transactionDate) >= ninetyDaysAgo);
+    const recentTxs = txs.filter((t) => new Date(t.transactionDate) >= ninetyDaysAgo && !t.isInternalTransfer);
+    const nonTransferTxs = txs.filter((t) => !t.isInternalTransfer);
+    const useFullHistoryFallback = recentTxs.length < 5 && nonTransferTxs.length > 0;
+    const analysisTxs = useFullHistoryFallback ? nonTransferTxs : recentTxs;
 
-    const hasSufficientHistory = recentTxs.length >= 5;
-    const totalIncome90 = recentTxs.filter((t) => t.transactionType === 'credit').reduce((a, b) => a + b.amount, 0);
-    const totalExpense90 = recentTxs.filter((t) => t.transactionType === 'debit').reduce((a, b) => a + b.amount, 0);
+    let periodMonths = 3;
+    if (useFullHistoryFallback && nonTransferTxs.length > 1) {
+      const dates = nonTransferTxs.map((t) => new Date(t.transactionDate).getTime()).sort((a, b) => a - b);
+      const spanDays = (dates[dates.length - 1] - dates[0]) / (1000 * 60 * 60 * 24);
+      periodMonths = Math.max(1, Math.round((spanDays / 30) * 10) / 10);
+    } else if (useFullHistoryFallback) {
+      periodMonths = 1;
+    }
 
-    const monthlyAvgIncome = (totalIncome90 || 1) / 3;
-    const monthlyAvgExpense = (totalExpense90 || 1) / 3;
+    const hasSufficientHistory = analysisTxs.length >= 5;
+    const totalIncome90 = analysisTxs.filter((t) => t.transactionType === 'credit').reduce((a, b) => a + b.amount, 0);
+    const totalExpense90 = analysisTxs.filter((t) => t.transactionType === 'debit').reduce((a, b) => a + b.amount, 0);
+
+    const monthlyAvgIncome = totalIncome90 / periodMonths;
+    const monthlyAvgExpense = totalExpense90 > 0 ? totalExpense90 / periodMonths : 1;
 
     // Pillar 1: Savings & Net Cash Flow (0 to 25 pts)
     const netFlowRate = (totalIncome90 - totalExpense90) / (totalIncome90 || 1);
@@ -338,7 +350,7 @@ export const getFinancialHealthScore = async (req, res, next) => {
             score: solvencyScore,
             maxScore: 25,
             label: 'Solvency & Debt-to-Asset',
-            debtRatio: Math.round(debtRatio * 1000) / 10,
+            debtRatio: Math.round(debtRatio * 100) / 100,
             totalDebt,
           },
           cashRunway: {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ShieldAlert,
+  ShieldCheck,
   AlertTriangle,
   CheckCircle2,
   RefreshCw,

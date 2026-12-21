@@ -20,6 +20,47 @@ const QUICK_QUESTIONS = [
   'Where am I spending the most money?',
 ];
 
+const renderInlineBold = (text) => {
+  const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') ? (
+      <strong key={i} className="font-semibold text-slate-900 dark:text-white">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+};
+
+const FormattedMessage = ({ text }) => {
+  const lines = String(text || '').split('\n');
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={idx} className="h-1" />;
+        if (trimmed.startsWith('### ')) {
+          return (
+            <h4 key={idx} className="text-xs font-bold text-slate-900 dark:text-white pt-1">
+              {trimmed.slice(4)}
+            </h4>
+          );
+        }
+        if (trimmed.startsWith('- ') || /^\d+\.\s/.test(trimmed)) {
+          return (
+            <div key={idx} className="pl-2 flex items-start gap-1.5">
+              <span className="text-brand-600 font-bold">•</span>
+              <span>{renderInlineBold(trimmed.replace(/^-\s+|^\d+\.\s+/, ''))}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineBold(trimmed)}</p>;
+      })}
+    </div>
+  );
+};
+
 export const AIInsightsPage = () => {
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState([]);
@@ -190,8 +231,8 @@ export const AIInsightsPage = () => {
                     </span>
                   </div>
                 )}
-                <div className="whitespace-pre-line prose prose-xs dark:prose-invert">
-                  {m.text}
+                <div className="text-xs">
+                  {m.sender === 'ai' ? <FormattedMessage text={m.text} /> : m.text}
                 </div>
               </div>
 

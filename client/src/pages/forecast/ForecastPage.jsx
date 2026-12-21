@@ -45,7 +45,8 @@ export const ForecastPage = () => {
   }, [days]);
 
   const {
-    startingBalance = 0,
+    actualStartingBalance,
+    startingBalance: legacyStartingBalance = 0,
     totalProjectedInflow = 0,
     totalProjectedOutflow = 0,
     netProjectedDelta = 0,
@@ -54,6 +55,7 @@ export const ForecastPage = () => {
     scheduledInflowsCount = 0,
     scheduledOutflowsCount = 0,
   } = data || {};
+  const startingBalance = actualStartingBalance ?? legacyStartingBalance ?? 0;
 
   return (
     <div className="space-y-6">
