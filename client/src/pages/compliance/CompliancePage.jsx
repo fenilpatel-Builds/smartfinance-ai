@@ -14,6 +14,7 @@ import {
   Building,
 } from 'lucide-react';
 import api from '../../services/api';
+import { toast } from 'sonner';
 
 export const CompliancePage = () => {
   const [activeTab, setActiveTab] = useState('gst'); // 'gst', 'tds', 'depreciation'
@@ -63,10 +64,11 @@ export const CompliancePage = () => {
   const handleRunGstReconciliation = async () => {
     setLoading(true);
     try {
-      await api.post('/compliance/gst/reconcile');
+      const res = await api.post('/compliance/gst/reconcile');
+      toast.success(res.data.message || 'GSTR-2B reconciliation completed');
       await fetchComplianceData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to run GST reconciliation. Make sure GSTR-2B data is uploaded.');
+      toast.error(err.response?.data?.message || 'Failed to run GST reconciliation. Upload GSTR-2B data first.');
     } finally {
       setLoading(false);
     }
@@ -79,16 +81,31 @@ export const CompliancePage = () => {
       try {
         parsed = JSON.parse(gstr2bJsonInput);
       } catch (e) {
-        alert('Please enter valid JSON array of GSTR-2B records');
+        toast.error('Please enter a valid JSON array of GSTR-2B records');
         return;
       }
 
-      await api.post('/compliance/gst/upload', { records: parsed });
+      const res = await api.post('/compliance/gst/upload', { records: parsed });
+      toast.success(res.data.message || 'GSTR-2B records uploaded');
       setShowUploadModal(false);
       setGstr2bJsonInput('');
       fetchComplianceData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to upload GSTR-2B records');
+      toast.error(err.response?.data?.message || 'Failed to upload GSTR-2B records');
+    }
+  };
+
+  const handleLoadSampleGstr2b = async () => {
+    setLoading(true);
+    try {
+      await api.post('/compliance/gst/upload', { records: sampleGstr2bData });
+      await api.post('/compliance/gst/reconcile');
+      toast.success('Loaded sample GSTR-2B records and ran ITC reconciliation');
+      await fetchComplianceData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load sample GSTR-2B');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -284,7 +301,13 @@ export const CompliancePage = () => {
                   {gstRecords.length === 0 ? (
                     <tr>
                       <td colSpan="6" className="px-6 py-12 text-center text-slate-400">
-                        No GSTR-2B records found. Upload GSTR-2B JSON to begin Input Tax Credit matching.
+                        <p className="mb-3">No GSTR-2B records found. Upload GSTR-2B JSON or load sample filings to begin Input Tax Credit matching.</p>
+                        <button
+                          onClick={handleLoadSampleGstr2b}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100"
+                        >
+                          <Upload className="h-3.5 w-3.5" /> Load Sample GSTR-2B & Reconcile
+                        </button>
                       </td>
                     </tr>
                   ) : (

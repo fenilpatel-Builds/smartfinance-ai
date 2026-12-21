@@ -16,6 +16,7 @@ import {
   Camera,
 } from 'lucide-react';
 import api from '../../services/api';
+import { toast } from 'sonner';
 
 const CATEGORIES = [
   'All',
@@ -109,17 +110,17 @@ export const DocumentVaultPage = () => {
       });
 
       if (res.data.isAutoMatched) {
-        alert(
-          `Receipt processed & verified!\nAuto-matched to: ${res.data.matchedTransaction?.description} (₹${res.data.matchedTransaction?.amount})`
+        toast.success(
+          `Receipt verified & matched to ${res.data.matchedTransaction?.description} (₹${res.data.matchedTransaction?.amount})`
         );
       } else {
-        alert(
-          `Receipt saved to encrypted vault.\nExtracted Merchant: ${res.data.extractedReceipt?.merchant}, Amount: ₹${res.data.extractedReceipt?.totalAmount}`
+        toast.success(
+          `Receipt saved to encrypted vault (${res.data.extractedReceipt?.merchant}, ₹${res.data.extractedReceipt?.totalAmount})`
         );
       }
       fetchDocuments();
     } catch (err) {
-      alert(err.response?.data?.message || 'Receipt processing failed');
+      toast.error(err.response?.data?.message || 'Receipt processing failed');
     } finally {
       setUploading(false);
     }

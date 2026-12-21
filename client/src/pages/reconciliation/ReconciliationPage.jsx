@@ -11,6 +11,7 @@ import {
   Download,
 } from 'lucide-react';
 import api from '../../services/api';
+import { toast } from 'sonner';
 
 export const ReconciliationPage = () => {
   const [accounts, setAccounts] = useState([]);
@@ -49,9 +50,10 @@ export const ReconciliationPage = () => {
         bankAccountId: selectedAccountId,
       });
       setActiveRec(res.data.reconciliation);
+      toast.success('Balance verification completed');
       fetchData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Reconciliation failed');
+      toast.error(err.response?.data?.message || 'Reconciliation failed');
     }
   };
 
@@ -60,10 +62,10 @@ export const ReconciliationPage = () => {
       await api.post(`/reconciliation/${recId}/complete`, {
         notes: 'Verified and signed off by workspace accountant.',
       });
-      alert('Reconciliation successfully finalized and marked as Reconciled!');
+      toast.success('Reconciliation finalized and marked as Reconciled!');
       fetchData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Completion failed');
+      toast.error(err.response?.data?.message || 'Completion failed');
     }
   };
 
@@ -80,8 +82,9 @@ export const ReconciliationPage = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      toast.success('Statutory BRS PDF generated');
     } catch (e) {
-      alert('Failed to generate statutory BRS PDF report.');
+      toast.error('Failed to generate statutory BRS PDF report.');
     }
   };
 
@@ -98,8 +101,9 @@ export const ReconciliationPage = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      toast.success('Tally Prime XML vouchers exported');
     } catch (e) {
-      alert('Failed to export Tally Prime XML.');
+      toast.error('Failed to export Tally Prime XML.');
     }
   };
 

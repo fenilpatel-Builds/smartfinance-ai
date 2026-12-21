@@ -72,30 +72,3 @@ export const requestPythonReceiptExtraction = async (absoluteFilePath) => {
 };
 
 
-export const requestPythonReceiptExtraction = async (absoluteFilePath) => {
-  const url = `${PYTHON_SERVICE_URL}/api/v1/extract-receipt`;
-  try {
-    const response = await axios.post(
-      url,
-      { filePath: absoluteFilePath },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'x-service-secret': SERVICE_SECRET,
-        },
-        timeout: 25000,
-      }
-    );
-    return response.data;
-  } catch (err) {
-    console.warn('[PythonConnector] Receipt extraction fallback:', err.message);
-    return {
-      success: false,
-      merchant: 'Receipt Vendor',
-      totalAmount: 0,
-      confidenceScore: 0.3,
-    };
-  }
-};
-
-

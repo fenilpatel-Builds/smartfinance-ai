@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Menu,
   Sun,
@@ -16,6 +17,8 @@ import { useTheme } from '../../context/ThemeContext';
 export const Navbar = ({ onToggleSidebar }) => {
   const { currentWorkspace, workspaces, switchWorkspace } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+  const [globalSearch, setGlobalSearch] = useState('');
   const [showWsMenu, setShowWsMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -73,14 +76,22 @@ export const Navbar = ({ onToggleSidebar }) => {
       </div>
 
       {/* Center: Search */}
-      <div className="hidden md:flex items-center relative max-w-xs w-full">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          navigate(globalSearch.trim() ? `/transactions?search=${encodeURIComponent(globalSearch.trim())}` : '/transactions');
+        }}
+        className="hidden md:flex items-center relative max-w-xs w-full"
+      >
         <Search className="absolute left-3 h-3.5 w-3.5 text-slate-400" />
         <input
           type="text"
+          value={globalSearch}
+          onChange={(e) => setGlobalSearch(e.target.value)}
           placeholder="Search statements, merchants, amounts..."
           className="w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-100"
         />
-      </div>
+      </form>
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2">

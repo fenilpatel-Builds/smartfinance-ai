@@ -40,10 +40,19 @@ export const DashboardPage = () => {
   const [loading, setLoading] = useState(true);
   const [dateFilter, setDateFilter] = useState('all');
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = async (range = dateFilter) => {
     try {
       setLoading(true);
-      const res = await api.get('/reports/dashboard');
+      const params = {};
+      const now = new Date();
+      if (range === '30d') {
+        const d = new Date(now);
+        d.setDate(d.getDate() - 30);
+        params.startDate = d.toISOString().split('T')[0];
+      } else if (range === 'year') {
+        params.startDate = `${now.getFullYear()}-01-01`;
+      }
+      const res = await api.get('/reports/dashboard', { params });
       setData(res.data);
     } catch (err) {
       console.error('Failed to load dashboard:', err);
@@ -53,8 +62,8 @@ export const DashboardPage = () => {
   };
 
   useEffect(() => {
-    fetchDashboard();
-  }, []);
+    fetchDashboard(dateFilter);
+  }, [dateFilter]);
 
   if (loading) {
     return (
@@ -87,7 +96,30 @@ export const DashboardPage = () => {
             Real-time multi-bank statement consolidation and deterministic cash analysis
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <option value="all">All Time</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="year">This Year</option>
+          </select>
+          <Link
+            to="/compliance"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <FileText className="h-3.5 w-3.5 text-indigo-600" />
+            Tax & GST
+          </Link>
+          <Link
+            to="/ai"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+            Virtual CFO
+          </Link>
           <Link
             to="/upload"
             className="flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 transition-colors"

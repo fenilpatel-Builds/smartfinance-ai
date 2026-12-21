@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Search,
   Filter,
@@ -28,10 +30,11 @@ export const TransactionsPage = () => {
   const [categories, setCategories] = useState([]);
 
   // Filters & Pagination
+  const [searchParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [bankAccountId, setBankAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [transactionType, setTransactionType] = useState('');
@@ -128,6 +131,14 @@ export const TransactionsPage = () => {
   }, []);
 
   useEffect(() => {
+    const q = searchParams.get('search') || '';
+    if (q !== search) {
+      setSearch(q);
+      setPage(1);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchTransactions();
   }, [page, search, bankAccountId, categoryId, transactionType, sortBy, sortOrder, viewMode]);
 
@@ -156,20 +167,22 @@ export const TransactionsPage = () => {
       });
       setSelectedTxIds([]);
       setBulkCategory('');
+      toast.success('Transactions categorized');
       fetchTransactions();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk categorize failed');
+      toast.error(err.response?.data?.message || 'Bulk categorize failed');
     }
   };
 
   const handleApproveBatch = async () => {
     if (selectedTxIds.length === 0) return;
     try {
-      await api.post('/transactions/approve-batch', { transactionIds: selectedTxIds });
+      const res = await api.post('/transactions/approve-batch', { transactionIds: selectedTxIds });
+      toast.success(res.data.message || 'Approved selected transactions');
       setSelectedTxIds([]);
       fetchTransactions();
     } catch (err) {
-      alert(err.response?.data?.message || 'Batch approval failed');
+      toast.error(err.response?.data?.message || 'Batch approval failed');
     }
   };
 
@@ -178,14 +191,15 @@ export const TransactionsPage = () => {
     const reason = window.prompt('Reason for rejecting selected transactions:', 'Requires supporting receipt');
     if (reason === null) return;
     try {
-      await api.post('/transactions/reject-batch', {
+      const res = await api.post('/transactions/reject-batch', {
         transactionIds: selectedTxIds,
         reason,
       });
+      toast.success(res.data.message || 'Rejected selected transactions');
       setSelectedTxIds([]);
       fetchTransactions();
     } catch (err) {
-      alert(err.response?.data?.message || 'Batch rejection failed');
+      toast.error(err.response?.data?.message || 'Batch rejection failed');
     }
   };
 

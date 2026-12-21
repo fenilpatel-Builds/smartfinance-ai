@@ -410,7 +410,7 @@ export const updateTransactionTags = async (req, res, next) => {
 };
 
 /**
- * Export transactions in standard Tally Prime XML Voucher format
+ * Tally Prime XML Export
  */
 export const exportTallyXml = async (req, res, next) => {
   try {
@@ -434,190 +434,6 @@ export const exportTallyXml = async (req, res, next) => {
       filter.transactionDate = {};
       if (startDate) filter.transactionDate.$gte = new Date(startDate);
       if (endDate) {
-        const e = new Date(endDate);
-        e.setHours(23, 59, 59, 999);
-        filter.transactionDate.$lte = e;
-      }
-    }
-
-    const transactions = await Transaction.find(filter).sort({ transactionDate: 1 });
-    const workspace = await Workspace.findById(req.workspace._id);
-    const companyName = workspace ? workspace.name : 'SmartFinance Enterprise';
-
-    const xmlContent = generateTallyXml(transactions, companyName, bankAccountName);
-
-    res.setHeader('Content-Type', 'application/xml');
-    res.setHeader('Content-Disposition', `attachment; filename="tally_vouchers_${Date.now()}.xml"`);
-    res.send(xmlContent);
-  } catch (err) {
-    next(err);
-  }
-};
-
-/**
- * Maker-Checker Approval Queue
- */
-export const getApprovalQueue = async (req, res, next) => {
-  try {
-    const { status = 'Draft', page = 1, limit = 50 } = req.query;
-    const filter = {
-      workspaceId: req.workspace._id,
-      approvalStatus: status,
-    };
-
-    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-    const [transactions, total] = await Promise.all([
-      Transaction.find(filter)
-        .populate('bankAccountId', 'bankName accountNickname maskedAccountNumber')
-        .populate('categoryId', 'name color')
-        .sort({ transactionDate: -1 })
-        .skip(skip)
-        .limit(parseInt(limit, 10)),
-      Transaction.countDocuments(filter),
-    ]);
-
-    const stats = await Transaction.aggregate([
-      { $match: { workspaceId: req.workspace._id } },
-      { $group: { _id: '$approvalStatus', count: { $sum: 1 }, totalAmount: { $sum: '$amount' } } },
-    ]);
-
-    const summary = {
-      draftCount: 0,
-      approvedCount: 0,
-      rejectedCount: 0,
-      draftAmount: 0,
-    };
-
-    stats.forEach((s) => {
-      if (s._id === 'Draft') {
-        summary.draftCount = s.count;
-        summary.draftAmount = Math.round(s.totalAmount * 100) / 100;
-      } else if (s._id === 'Approved') {
-        summary.approvedCount = s.count;
-      } else if (s._id === 'Rejected') {
-        summary.rejectedCount = s.count;
-      }
-    });
-
-    res.json({
-      success: true,
-      transactions,
-      pagination: {
-        total,
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
-        totalPages: Math.ceil(total / parseInt(limit, 10)),
-      },
-      summary,
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const approveTransactionBatch = async (req, res, next) => {
-  try {
-    const { transactionIds } = req.body;
-    if (!Array.isArray(transactionIds) || transactionIds.length === 0) {
-      return res.status(400).json({ success: false, message: 'Array of transaction IDs is required' });
-    }
-
-    const result = await Transaction.updateMany(
-      { _id: { $in: transactionIds }, workspaceId: req.workspace._id },
-      {
-        $set: {
-          approvalStatus: 'Approved',
-          approvedBy: req.user._id,
-          approvedAt: new Date(),
-        },
-        $push: {
-          activityHistory: {
-            action: 'BATCH_APPROVED',
-            timestamp: new Date(),
-            changedBy: req.user.name || 'Approver',
-            details: { role: req.member?.role || 'Checker' },
-          },
-        },
-      }
-    );
-
-    await logAudit({
-      workspaceId: req.workspace._id,
-      userId: req.user._id,
-      action: 'BATCH_APPROVE_TRANSACTIONS',
-      resourceType: 'Transaction',
-      details: { approvedCount: result.modifiedCount },
-    });
-
-    res.json({
-      success: true,
-      message: `Successfully approved ${result.modifiedCount} transaction(s)`,
-      modifiedCount: result.modifiedCount,
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const rejectTransactionBatch = async (req, res, next) => {
-  try {
-    const { transactionIds, rejectionReason } = req.body;
-    if (!Array.isArray(transactionIds) || transactionIds.length === 0) {
-      return res.status(400).json({ success: false, message: 'Array of transaction IDs is required' });
-    }
-
-    const result = await Transaction.updateMany(
-      { _id: { $in: transactionIds }, workspaceId: req.workspace._id },
-      {
-        $set: {
-          approvalStatus: 'Rejected',
-          rejectionReason: rejectionReason || 'Rejected during review',
-        },
-        $push: {
-          activityHistory: {
-            action: 'BATCH_REJECTED',
-            timestamp: new Date(),
-            changedBy: req.user.name || 'Approver',
-            details: { reason: rejectionReason },
-          },
-        },
-      }
-    );
-
-    await logAudit({
-      workspaceId: req.workspace._id,
-      userId: req.user._id,
-      action: 'BATCH_REJECT_TRANSACTIONS',
-      resourceType: 'Transaction',
-      details: { rejectedCount: result.modifiedCount, reason: rejectionReason },
-    });
-
-    res.json({
-      success: true,
-      message: `Rejected ${result.modifiedCount} transaction(s)`,
-      modifiedCount: result.modifiedCount,
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-
-/**
- * Tally Prime XML Export
- */
-export const exportTallyXml = async (req, res, next) => {
-  try {
-    const { bankAccountId, startDate, endDate } = req.query;
-    const filter = { workspaceId: req.workspace._id, approvalStatus: { $ne: 'Rejected' } };
-
-    if (bankAccountId) {
-      filter.bankAccountId = bankAccountId;
-    }
-
-    if (startDate || endDate) {
-      filter.transactionDate = {};
-      if (startDate) filter.transactionDate.$gte = new Date(startDate);
-      if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
         filter.transactionDate.$lte = end;
@@ -627,12 +443,6 @@ export const exportTallyXml = async (req, res, next) => {
     const transactions = await Transaction.find(filter).sort({ transactionDate: 1 });
     const workspace = await Workspace.findById(req.workspace._id);
     const companyName = workspace ? workspace.name : 'SmartFinance Enterprise';
-
-    let bankAccountName = 'HDFC Corporate Bank';
-    if (bankAccountId) {
-      const bank = await BankAccount.findOne({ _id: bankAccountId, workspaceId: req.workspace._id });
-      if (bank) bankAccountName = `${bank.bankName} (${bank.maskedAccountNumber})`;
-    }
 
     const tallyXml = generateTallyXml(transactions, companyName, bankAccountName);
 
@@ -712,6 +522,14 @@ export const approveTransactionBatch = async (req, res, next) => {
           approvedBy: req.user._id,
           approvedAt: new Date(),
         },
+        $push: {
+          activityHistory: {
+            action: 'BATCH_APPROVED',
+            timestamp: new Date(),
+            changedBy: req.user.name || 'Approver',
+            details: { role: req.member?.role || 'Checker' },
+          },
+        },
       }
     );
 
@@ -727,6 +545,7 @@ export const approveTransactionBatch = async (req, res, next) => {
       success: true,
       message: `Successfully approved ${updateResult.modifiedCount} transaction(s).`,
       approvedCount: updateResult.modifiedCount,
+      modifiedCount: updateResult.modifiedCount,
     });
   } catch (err) {
     next(err);
@@ -735,7 +554,8 @@ export const approveTransactionBatch = async (req, res, next) => {
 
 export const rejectTransactionBatch = async (req, res, next) => {
   try {
-    const { transactionIds, reason = 'Rejected by checker' } = req.body;
+    const { transactionIds, reason, rejectionReason } = req.body;
+    const finalReason = reason || rejectionReason || 'Rejected by checker';
     if (!transactionIds || !Array.isArray(transactionIds) || transactionIds.length === 0) {
       return res.status(400).json({ success: false, message: 'Please provide array of transaction IDs to reject' });
     }
@@ -748,15 +568,32 @@ export const rejectTransactionBatch = async (req, res, next) => {
       {
         $set: {
           approvalStatus: 'Rejected',
-          rejectionReason: reason,
+          rejectionReason: finalReason,
+        },
+        $push: {
+          activityHistory: {
+            action: 'BATCH_REJECTED',
+            timestamp: new Date(),
+            changedBy: req.user.name || 'Approver',
+            details: { reason: finalReason },
+          },
         },
       }
     );
+
+    await logAudit({
+      workspaceId: req.workspace._id,
+      userId: req.user._id,
+      action: 'REJECT_TRANSACTIONS',
+      resourceType: 'Transaction',
+      details: { count: updateResult.modifiedCount, reason: finalReason },
+    });
 
     res.json({
       success: true,
       message: `Flagged ${updateResult.modifiedCount} transaction(s) as Rejected.`,
       rejectedCount: updateResult.modifiedCount,
+      modifiedCount: updateResult.modifiedCount,
     });
   } catch (err) {
     next(err);
