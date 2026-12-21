@@ -236,67 +236,62 @@ export const chatVirtualCfo = async (req, res, next) => {
     // 5. Active Debt / Loan EMI commitments
     const activeLoans = await Loan.find({ workspaceId, status: 'Active' });
     const totalMonthlyEmi = Math.round(activeLoans.reduce((acc, l) => acc + l.emiAmount, 0) * 100) / 100;
+    const totalDebt = Math.round(activeLoans.reduce((acc, l) => acc + (l.remainingPrincipal || 0), 0) * 100) / 100;
 
-    // 6. Detected Anomalies
+    // 6. Active Recurring Commitments
+    const activeRecurring = await RecurringTransaction.find({ workspaceId, status: 'Active' });
+    const recurringMonthly = Math.round(
+      activeRecurring.reduce((acc, r) => acc + (r.expectedAmount || 0), 0) * 100
+    ) / 100;
+
+    // 7. Detected Anomalies
     const pendingAnomalies = await Anomaly.countDocuments({ workspaceId, status: 'Detected' });
 
-    // Build context summary for AI
-    const liveContext = {
-      totalCash,
-      income,
-      expenses,
+    const financialContext = {
+      totalBalance: totalCash,
+      totalIncome: income,
+      totalExpenses: expenses,
       netCashFlow,
-      topExpenseCategories: topCats.map((c) => `${c._id}: ₹${c.total.toLocaleString()}`).join(', '),
-      overdueReceivables: `₹${totalReceivablesDue.toLocaleString()} across ${overdueInvoices.length} invoice(s)`,
-      monthlyDebtEmi: `₹${totalMonthlyEmi.toLocaleString()} across ${activeLoans.length} active loan(s)`,
-      unresolvedAnomalies: pendingAnomalies,
+      totalReceivables: totalReceivablesDue,
+      pendingInvoiceCount: overdueInvoices.length,
+      totalDebt,
+      monthlyEmi: totalMonthlyEmi,
+      recurringMonthly,
+      anomalyCount: pendingAnomalies,
+      topCategories: topCats.map((c) => ({
+        name: c._id || 'Uncategorized',
+        amount: Math.round(c.total * 100) / 100,
+        percentage: expenses > 0 ? Math.round((c.total / expenses) * 100) : 0,
+      })),
     };
 
-    const cfoPrompt = `You are the Virtual Chief Financial Officer (CFO) of '${req.workspace.name}'.
-Answer the user's prompt directly, with strategic executive precision, citing these real-time live company metrics:
-- Liquid Bank Reserves: ₹${liveContext.totalCash.toLocaleString()}
-- Total Revenue: ₹${liveContext.income.toLocaleString()}
-- Total Operating Expenses: ₹${liveContext.expenses.toLocaleString()}
-- Net Cash Flow: ₹${liveContext.netCashFlow.toLocaleString()}
-- Top Expense Categories: ${liveContext.topExpenseCategories}
-- Uncollected Invoices (Accounts Receivable): ${liveContext.overdueReceivables}
-- Monthly Debt Servicing (EMIs): ${liveContext.monthlyDebtEmi}
-- Active Unresolved Anomalies: ${liveContext.unresolvedAnomalies}
-
-User Question: "${message}"
-
-Provide a crisp, actionable answer. Format with concise bullet points where relevant. Suggest clear next steps.`;
-
-    const aiResponse = await generateAIInsights({
-      summaryData: {
-        totalBalance: totalCash,
-        totalIncome: income,
-        totalExpenses: expenses,
-        netCashFlow,
-      },
-      topCategories: topCats.map((c) => ({ name: c._id, amount: c.total })),
-      query: cfoPrompt,
+    const aiResponse = await generateVirtualCfoResponse({
+      message,
+      history: Array.isArray(req.body.history) ? req.body.history : [],
+      financialContext,
     });
 
     const suggestedPrompts = [
-      'Can we afford a ₹1,00,000 capital expenditure next month?',
-      'Which clients have overdue invoice balances?',
-      'How can we reduce our top software and operating expenses?',
-      'What is our projected cash runway at current burn rate?',
+      'Can we afford a ₹1,50,000 expenditure next month?',
+      'Draft a professional overdue invoice collection email',
+      'How can we optimize our top software and operating expenses?',
+      'What is our liquid cash buffer after loan EMIs and bills?',
     ];
 
     res.json({
       success: true,
-      reply: aiResponse.text,
+      reply: aiResponse.reply,
       metrics: {
         liquidCash: totalCash,
         netCashFlow,
         overdueReceivables: totalReceivablesDue,
         monthlyEmi: totalMonthlyEmi,
+        recurringMonthly,
         pendingAnomalies,
       },
       suggestedPrompts,
       provider: aiResponse.provider,
+      isAiGenerated: aiResponse.isAiGenerated,
     });
   } catch (err) {
     next(err);

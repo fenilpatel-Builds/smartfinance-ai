@@ -18,6 +18,7 @@ export const getTransactions = async (req, res, next) => {
       endDate,
       transactionType,
       categoryId,
+      approvalStatus,
       sortBy = 'transactionDate',
       sortOrder = 'desc',
     } = req.query;
@@ -30,6 +31,10 @@ export const getTransactions = async (req, res, next) => {
 
     if (transactionType && ['debit', 'credit'].includes(transactionType)) {
       filter.transactionType = transactionType;
+    }
+
+    if (approvalStatus && ['Draft', 'Approved', 'Rejected'].includes(approvalStatus)) {
+      filter.approvalStatus = approvalStatus;
     }
 
     if (categoryId) {
@@ -119,6 +124,7 @@ export const createTransaction = async (req, res, next) => {
       merchant,
       referenceNumber,
       notes,
+      approvalStatus,
     } = req.body;
 
     if (!bankAccountId || !transactionDate || !description || !amount || !transactionType) {
@@ -156,6 +162,7 @@ export const createTransaction = async (req, res, next) => {
       referenceNumber,
       notes: notes || '',
       categorizationSource: 'manual',
+      approvalStatus: ['Draft', 'Approved', 'Rejected'].includes(approvalStatus) ? approvalStatus : 'Approved',
     });
 
     await recalculateBankAccountBalance(bankAccountId, req.workspace._id);

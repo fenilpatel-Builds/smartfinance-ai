@@ -24,17 +24,20 @@ export const AIInsightsPage = () => {
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [initialAnalysis, setInitialAnalysis] = useState(null);
+  const [cfoMetrics, setCfoMetrics] = useState(null);
 
   const fetchInitialAnalysis = async () => {
     try {
       setLoading(true);
-      const res = await api.post('/ai/analyze-spending');
-      setInitialAnalysis(res.data);
+      const res = await api.post('/ai/copilot', {
+        message: 'Give me an executive financial briefing of our current position.',
+        history: [],
+      });
+      setCfoMetrics(res.data.metrics || null);
       setMessages([
         {
           sender: 'ai',
-          text: res.data.analysis,
+          text: res.data.reply,
           provider: res.data.provider,
         },
       ]);
@@ -53,18 +56,24 @@ export const AIInsightsPage = () => {
     const promptText = customQuery || query;
     if (!promptText.trim()) return;
 
+    const history = messages.map((m) => ({
+      role: m.sender === 'user' ? 'user' : 'assistant',
+      content: m.text,
+    }));
+
     const userMsg = { sender: 'user', text: promptText };
     setMessages((prev) => [...prev, userMsg]);
     setQuery('');
     setLoading(true);
 
     try {
-      const res = await api.post('/ai/assistant', { question: promptText });
+      const res = await api.post('/ai/copilot', { message: promptText, history });
+      if (res.data.metrics) setCfoMetrics(res.data.metrics);
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: res.data.answer,
+          text: res.data.reply,
           provider: res.data.provider,
         },
       ]);
@@ -98,6 +107,42 @@ export const AIInsightsPage = () => {
           Ask questions, analyze trends, identify recurring counterparties, and receive spending optimization suggestions
         </p>
       </div>
+
+      {/* Live CFO Metrics Strip */}
+      {cfoMetrics && (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-[10px] font-semibold uppercase text-slate-400">Liquid Cash</span>
+            <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+              ₹{(cfoMetrics.liquidCash || 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-[10px] font-semibold uppercase text-slate-400">Net Cash Flow</span>
+            <p className={`text-sm font-bold mt-0.5 ${(cfoMetrics.netCashFlow || 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              ₹{(cfoMetrics.netCashFlow || 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-[10px] font-semibold uppercase text-slate-400">Overdue Receivables</span>
+            <p className="text-sm font-bold text-amber-600 mt-0.5">
+              ₹{(cfoMetrics.overdueReceivables || 0).toLocaleString()}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-[10px] font-semibold uppercase text-slate-400">Monthly EMI + Bills</span>
+            <p className="text-sm font-bold text-indigo-600 mt-0.5">
+              ₹{((cfoMetrics.monthlyEmi || 0) + (cfoMetrics.recurringMonthly || 0)).toLocaleString()}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-[10px] font-semibold uppercase text-slate-400">Open Anomalies</span>
+            <p className="text-sm font-bold text-rose-600 mt-0.5">
+              {cfoMetrics.pendingAnomalies || 0}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Suggested Quick Prompts */}
       <div className="flex flex-wrap items-center gap-2">

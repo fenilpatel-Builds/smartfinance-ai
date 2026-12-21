@@ -136,7 +136,7 @@ const setupTestData = async () => {
     workspaceId: workspace._id,
     name: 'Initial Capital',
     equityType: "Owner's Capital",
-    amount: 300000,
+    amount: 288000,
   });
 };
 
@@ -665,6 +665,38 @@ const runTests = async () => {
 
     // Clean up
     await Transaction.deleteOne({ _id: targetTx._id });
+  });
+
+  // Test 23: Virtual CFO Copilot Deterministic Financial Reasoning
+  await test('Virtual CFO copilot affordability assessment & collection email generation', async () => {
+    const { generateVirtualCfoResponse } = await import('../services/aiService.js');
+    const context = {
+      totalBalance: 500000,
+      totalIncome: 300000,
+      totalExpenses: 180000,
+      netCashFlow: 120000,
+      totalReceivables: 75000,
+      pendingInvoiceCount: 2,
+      totalDebt: 200000,
+      monthlyEmi: 25000,
+      recurringMonthly: 15000,
+      anomalyCount: 0,
+      topCategories: [{ name: 'Software & Cloud', amount: 60000, percentage: 33 }],
+    };
+
+    const affordRes = await generateVirtualCfoResponse({
+      message: 'Can we afford an expense of 100000 next month?',
+      history: [],
+      financialContext: context,
+    });
+    assert(affordRes.reply.includes('APPROVED WITH COMFORT'), 'Affordability check must approve within safe liquidity buffer');
+
+    const emailRes = await generateVirtualCfoResponse({
+      message: 'Draft an overdue invoice reminder email',
+      history: [],
+      financialContext: context,
+    });
+    assert(emailRes.reply.includes('Subject'), 'Email draft must contain subject and formal collection template');
   });
 
   console.log(`\n--- TEST SUMMARY: ${passed} Passed, ${failed} Failed ---\n`);

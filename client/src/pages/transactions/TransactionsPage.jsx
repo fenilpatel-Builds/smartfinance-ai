@@ -15,6 +15,9 @@ import {
   FileSpreadsheet,
   X,
   Check,
+  ShieldCheck,
+  Clock,
+  XCircle,
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -32,6 +35,8 @@ export const TransactionsPage = () => {
   const [bankAccountId, setBankAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [transactionType, setTransactionType] = useState('');
+  const [viewMode, setViewMode] = useState('all'); // 'all' | 'approval'
+  const [pendingDraftCount, setPendingDraftCount] = useState(0);
   const [sortBy, setSortBy] = useState('transactionDate');
   const [sortOrder, setSortOrder] = useState('desc');
 
@@ -59,6 +64,7 @@ export const TransactionsPage = () => {
     merchant: '',
     referenceNumber: '',
     notes: '',
+    approvalStatus: 'Approved',
   });
 
   const fetchData = async () => {
@@ -92,10 +98,24 @@ export const TransactionsPage = () => {
       if (categoryId) params.categoryId = categoryId;
       if (transactionType) params.transactionType = transactionType;
 
-      const res = await api.get('/transactions', { params });
-      setTransactions(res.data.transactions || []);
-      setTotalPages(res.data.pagination?.totalPages || 1);
-      setTotalCount(res.data.pagination?.total || 0);
+      if (viewMode === 'approval') {
+        const res = await api.get('/transactions/approval-queue', {
+          params: { status: 'Draft', page, limit: 25 },
+        });
+        setTransactions(res.data.transactions || []);
+        setTotalPages(res.data.pagination?.totalPages || 1);
+        setTotalCount(res.data.pagination?.total || 0);
+        setPendingDraftCount(res.data.metrics?.totalPending || 0);
+      } else {
+        const [res, queueRes] = await Promise.all([
+          api.get('/transactions', { params }),
+          api.get('/transactions/approval-queue', { params: { status: 'Draft', limit: 1 } }),
+        ]);
+        setTransactions(res.data.transactions || []);
+        setTotalPages(res.data.pagination?.totalPages || 1);
+        setTotalCount(res.data.pagination?.total || 0);
+        setPendingDraftCount(queueRes.data.metrics?.totalPending || 0);
+      }
     } catch (err) {
       console.error('Failed loading transactions:', err);
     } finally {
@@ -109,7 +129,7 @@ export const TransactionsPage = () => {
 
   useEffect(() => {
     fetchTransactions();
-  }, [page, search, bankAccountId, categoryId, transactionType, sortBy, sortOrder]);
+  }, [page, search, bankAccountId, categoryId, transactionType, sortBy, sortOrder, viewMode]);
 
   const toggleSelectAll = () => {
     if (selectedTxIds.length === transactions.length) {
@@ -139,6 +159,33 @@ export const TransactionsPage = () => {
       fetchTransactions();
     } catch (err) {
       alert(err.response?.data?.message || 'Bulk categorize failed');
+    }
+  };
+
+  const handleApproveBatch = async () => {
+    if (selectedTxIds.length === 0) return;
+    try {
+      await api.post('/transactions/approve-batch', { transactionIds: selectedTxIds });
+      setSelectedTxIds([]);
+      fetchTransactions();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Batch approval failed');
+    }
+  };
+
+  const handleRejectBatch = async () => {
+    if (selectedTxIds.length === 0) return;
+    const reason = window.prompt('Reason for rejecting selected transactions:', 'Requires supporting receipt');
+    if (reason === null) return;
+    try {
+      await api.post('/transactions/reject-batch', {
+        transactionIds: selectedTxIds,
+        reason,
+      });
+      setSelectedTxIds([]);
+      fetchTransactions();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Batch rejection failed');
     }
   };
 
@@ -254,6 +301,44 @@ export const TransactionsPage = () => {
         </div>
       </div>
 
+      {/* Maker-Checker View Switcher */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          onClick={() => {
+            setViewMode('all');
+            setPage(1);
+            setSelectedTxIds([]);
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            viewMode === 'all'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          All Ledger Transactions
+        </button>
+        <button
+          onClick={() => {
+            setViewMode('approval');
+            setPage(1);
+            setSelectedTxIds([]);
+          }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            viewMode === 'approval'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Maker-Checker Approval Queue
+          {pendingDraftCount > 0 && (
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${viewMode === 'approval' ? 'bg-white text-amber-700' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'}`}>
+              {pendingDraftCount}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* Filters Bar */}
       <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 md:grid-cols-5 text-xs">
         {/* Search */}
@@ -347,6 +432,18 @@ export const TransactionsPage = () => {
               Apply to Selected
             </button>
             <button
+              onClick={handleApproveBatch}
+              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5" /> Approve
+            </button>
+            <button
+              onClick={handleRejectBatch}
+              className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500 cursor-pointer"
+            >
+              <XCircle className="h-3.5 w-3.5" /> Reject
+            </button>
+            <button
               onClick={() => setSelectedTxIds([])}
               className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 p-1"
             >
@@ -438,15 +535,27 @@ export const TransactionsPage = () => {
                     {t.runningBalance !== undefined ? `₹${t.runningBalance.toLocaleString()}` : '—'}
                   </td>
                   <td className="p-3 text-center whitespace-nowrap">
-                    {t.isInternalTransfer ? (
-                      <span className="rounded bg-sky-100 dark:bg-sky-950 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                        Transfer
-                      </span>
-                    ) : (
-                      <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-400">
-                        {t.reconciliationStatus || 'Active'}
-                      </span>
-                    )}
+                    <div className="flex flex-col items-center gap-1">
+                      {t.isInternalTransfer ? (
+                        <span className="rounded bg-sky-100 dark:bg-sky-950 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                          Transfer
+                        </span>
+                      ) : (
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-400">
+                          {t.reconciliationStatus || 'Active'}
+                        </span>
+                      )}
+                      {t.approvalStatus === 'Draft' && (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-100 dark:bg-amber-950 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 dark:text-amber-300">
+                          <Clock className="h-2.5 w-2.5" /> Draft
+                        </span>
+                      )}
+                      {t.approvalStatus === 'Rejected' && (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-100 dark:bg-rose-950 px-1.5 py-0.5 text-[9px] font-bold text-rose-800 dark:text-rose-300">
+                          <XCircle className="h-2.5 w-2.5" /> Rejected
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="p-3 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1">
@@ -591,6 +700,18 @@ export const TransactionsPage = () => {
                   </select>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 pt-1 text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newTx.approvalStatus === 'Draft'}
+                  onChange={(e) =>
+                    setNewTx({ ...newTx, approvalStatus: e.target.checked ? 'Draft' : 'Approved' })
+                  }
+                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                />
+                <span className="text-xs font-medium">Submit as Draft (requires Maker-Checker approval)</span>
+              </label>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button

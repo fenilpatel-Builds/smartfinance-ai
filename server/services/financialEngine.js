@@ -75,12 +75,12 @@ export const detectInternalTransfers = async (workspaceId, thresholdDays = 3) =>
 
 export const calculateCompleteBalanceSheet = async (workspaceId, asOfDate = new Date()) => {
   // 1. Assets
-  // Dynamic bank account balances
+  // Dynamic bank account balances (recalculate deterministically for freshness)
   const bankAccounts = await BankAccount.find({ workspaceId, isActive: true });
-  const totalBankBalances = bankAccounts.reduce(
-    (sum, acc) => sum + (acc.currentCalculatedBalance || 0),
-    0
-  );
+  let totalBankBalances = 0;
+  for (const acc of bankAccounts) {
+    totalBankBalances += await recalculateBankAccountBalance(acc._id, workspaceId);
+  }
 
   const manualAssets = await Asset.find({
     workspaceId,
