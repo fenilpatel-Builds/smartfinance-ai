@@ -29,6 +29,57 @@ export const recalculateBankAccountBalance = async (bankAccountId, workspaceId) 
   return currentBalance;
 };
 
+/**
+ * Batched O(1)-query recalculation for all active bank accounts in a workspace.
+ * Eliminates N+1 aggregation queries on dashboard, bank accounts, and balance sheet views.
+ */
+export const recalculateAllWorkspaceBalances = async (workspaceId) => {
+  const accounts = await BankAccount.find({ workspaceId, isActive: true }).sort({ createdAt: -1 });
+  if (accounts.length === 0) return [];
+
+  const agg = await Transaction.aggregate([
+    { $match: { workspaceId, bankAccountId: { $in: accounts.map((a) => a._id) } } },
+    {
+      $group: {
+        _id: '$bankAccountId',
+        totalCredits: { $sum: '$credit' },
+        totalDebits: { $sum: '$debit' },
+        txCount: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const statsMap = new Map(agg.map((row) => [String(row._id), row]));
+  const bulkOps = [];
+
+  const enriched = accounts.map((acc) => {
+    const stats = statsMap.get(String(acc._id)) || { totalCredits: 0, totalDebits: 0, txCount: 0 };
+    const freshBalance =
+      Math.round(((acc.openingBalance || 0) + stats.totalCredits - stats.totalDebits) * 100) / 100;
+
+    if (acc.currentCalculatedBalance !== freshBalance) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: acc._id },
+          update: { $set: { currentCalculatedBalance: freshBalance } },
+        },
+      });
+    }
+
+    return {
+      ...acc.toObject(),
+      currentCalculatedBalance: freshBalance,
+      transactionCount: stats.txCount,
+    };
+  });
+
+  if (bulkOps.length > 0) {
+    await BankAccount.bulkWrite(bulkOps);
+  }
+
+  return enriched;
+};
+
 export const detectInternalTransfers = async (workspaceId, thresholdDays = 3) => {
   // Find debit transactions that haven't been matched yet
   const debits = await Transaction.find({
@@ -75,12 +126,12 @@ export const detectInternalTransfers = async (workspaceId, thresholdDays = 3) =>
 
 export const calculateCompleteBalanceSheet = async (workspaceId, asOfDate = new Date()) => {
   // 1. Assets
-  // Dynamic bank account balances (recalculate deterministically for freshness)
-  const bankAccounts = await BankAccount.find({ workspaceId, isActive: true });
-  let totalBankBalances = 0;
-  for (const acc of bankAccounts) {
-    totalBankBalances += await recalculateBankAccountBalance(acc._id, workspaceId);
-  }
+  // Dynamic bank account balances (single batched aggregation for freshness)
+  const bankAccounts = await recalculateAllWorkspaceBalances(workspaceId);
+  const totalBankBalances = bankAccounts.reduce(
+    (sum, acc) => sum + (acc.currentCalculatedBalance || 0),
+    0
+  );
 
   const manualAssets = await Asset.find({
     workspaceId,

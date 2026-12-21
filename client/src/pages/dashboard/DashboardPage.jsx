@@ -16,6 +16,7 @@ import {
   UploadCloud,
   ChevronRight,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -97,6 +98,13 @@ export const DashboardPage = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => fetchDashboard(dateFilter)}
+            title="Refresh dashboard metrics"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
           <select
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}

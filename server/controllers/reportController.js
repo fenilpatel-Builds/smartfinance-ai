@@ -2,7 +2,7 @@ import BankAccount from '../models/BankAccount.js';
 import Transaction from '../models/Transaction.js';
 import Statement from '../models/Statement.js';
 import AIInsight from '../models/AIInsight.js';
-import { calculateCompleteBalanceSheet, recalculateBankAccountBalance } from '../services/financialEngine.js';
+import { calculateCompleteBalanceSheet, recalculateAllWorkspaceBalances } from '../services/financialEngine.js';
 import { calculateBrsStatement, generateBrsPdfStream } from '../services/brsEngine.js';
 
 export const getDashboardSummary = async (req, res, next) => {
@@ -10,22 +10,20 @@ export const getDashboardSummary = async (req, res, next) => {
     const { startDate, endDate, bankAccountId } = req.query;
     const workspaceId = req.workspace._id;
 
-    // 1. Bank Accounts & Combined Balance
-    const accounts = await BankAccount.find({ workspaceId, isActive: true });
+    // 1. Bank Accounts & Combined Balance (single batched aggregation)
+    const accounts = await recalculateAllWorkspaceBalances(workspaceId);
     let combinedBankBalance = 0;
-    const bankBreakdown = [];
-
-    for (const acc of accounts) {
-      const freshBal = await recalculateBankAccountBalance(acc._id, workspaceId);
+    const bankBreakdown = accounts.map((acc) => {
+      const freshBal = acc.currentCalculatedBalance || 0;
       combinedBankBalance += freshBal;
-      bankBreakdown.push({
+      return {
         id: acc._id,
         name: acc.accountNickname || acc.bankName,
         bankName: acc.bankName,
         maskedAccountNumber: acc.maskedAccountNumber,
         balance: freshBal,
-      });
-    }
+      };
+    });
 
     combinedBankBalance = Math.round(combinedBankBalance * 100) / 100;
 

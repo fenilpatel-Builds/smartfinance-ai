@@ -8,43 +8,47 @@ export const getBudgets = async (req, res, next) => {
       .populate('categoryId', 'name color icon type')
       .sort({ createdAt: -1 });
 
-    // Calculate actual spending for each budget within current month
+    // Calculate actual spending for all budgets in a single grouped aggregation
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
     const endOfMonth = new Date(startOfMonth.getFullYear(), startOfMonth.getMonth() + 1, 0, 23, 59, 59);
 
-    const budgetsWithSpend = await Promise.all(
-      budgets.map(async (b) => {
-        const cat = b.categoryId;
-        if (!cat) return { ...b.toObject(), spent: 0, percentage: 0 };
-
-        const spendResult = await Transaction.aggregate([
+    const categoryIds = budgets.map((b) => b.categoryId?._id).filter(Boolean);
+    const spendAgg = categoryIds.length > 0
+      ? await Transaction.aggregate([
           {
             $match: {
               workspaceId: req.workspace._id,
-              categoryId: cat._id,
+              categoryId: { $in: categoryIds },
               transactionType: 'debit',
               isInternalTransfer: false,
               transactionDate: { $gte: startOfMonth, $lte: endOfMonth },
             },
           },
-          { $group: { _id: null, totalSpent: { $sum: '$debit' } } },
-        ]);
+          { $group: { _id: '$categoryId', totalSpent: { $sum: '$debit' } } },
+        ])
+      : [];
 
-        const spent = spendResult.length > 0 ? Math.round(spendResult[0].totalSpent * 100) / 100 : 0;
-        const percentage = b.budgetAmount > 0 ? Math.round((spent / b.budgetAmount) * 100) : 0;
+    const spendMap = new Map(spendAgg.map((row) => [String(row._id), row.totalSpent]));
 
-        return {
-          ...b.toObject(),
-          spent,
-          remaining: Math.round((b.budgetAmount - spent) * 100) / 100,
-          percentage,
-          isExceeded: spent > b.budgetAmount,
-        };
-      })
-    );
+    const budgetsWithSpend = budgets.map((b) => {
+      const cat = b.categoryId;
+      if (!cat) return { ...b.toObject(), spent: 0, percentage: 0 };
+
+      const rawSpent = spendMap.get(String(cat._id)) || 0;
+      const spent = Math.round(rawSpent * 100) / 100;
+      const percentage = b.budgetAmount > 0 ? Math.round((spent / b.budgetAmount) * 100) : 0;
+
+      return {
+        ...b.toObject(),
+        spent,
+        remaining: Math.round((b.budgetAmount - spent) * 100) / 100,
+        percentage,
+        isExceeded: spent > b.budgetAmount,
+      };
+    });
 
     res.json({ success: true, budgets: budgetsWithSpend });
   } catch (err) {

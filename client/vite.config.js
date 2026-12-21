@@ -24,6 +24,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('d3-') || id.includes('victory-')) {
+              return 'vendor-d3';
+            }
             if (id.includes('recharts')) {
               return 'vendor-recharts';
             }

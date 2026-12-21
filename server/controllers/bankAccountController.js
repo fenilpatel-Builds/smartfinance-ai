@@ -1,6 +1,6 @@
 import BankAccount from '../models/BankAccount.js';
 import Transaction from '../models/Transaction.js';
-import { recalculateBankAccountBalance } from '../services/financialEngine.js';
+import { recalculateBankAccountBalance, recalculateAllWorkspaceBalances } from '../services/financialEngine.js';
 import { logAudit } from '../utils/auditLogger.js';
 
 export const createBankAccount = async (req, res, next) => {
@@ -61,28 +61,7 @@ export const createBankAccount = async (req, res, next) => {
 
 export const getBankAccounts = async (req, res, next) => {
   try {
-    const accounts = await BankAccount.find({
-      workspaceId: req.workspace._id,
-      isActive: true,
-    }).sort({ createdAt: -1 });
-
-    // Recalculate balances dynamically to guarantee deterministic freshness
-    const accountsWithStats = await Promise.all(
-      accounts.map(async (acc) => {
-        const freshBalance = await recalculateBankAccountBalance(acc._id, req.workspace._id);
-        const txCount = await Transaction.countDocuments({
-          bankAccountId: acc._id,
-          workspaceId: req.workspace._id,
-        });
-
-        return {
-          ...acc.toObject(),
-          currentCalculatedBalance: freshBalance,
-          transactionCount: txCount,
-        };
-      })
-    );
-
+    const accountsWithStats = await recalculateAllWorkspaceBalances(req.workspace._id);
     res.json({ success: true, accounts: accountsWithStats });
   } catch (err) {
     next(err);
